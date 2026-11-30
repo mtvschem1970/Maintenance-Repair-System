@@ -2221,9 +2221,9 @@
     }
 
     // ใบที่ถูกยกเลิกแล้วอ้างอิงมาที่ใบนี้ (ใบนี้คือใบใหม่ที่แจ้งแทน)
-    // งานคงค้าง = ยังไม่ปิดจบงาน (นิยามเดียวกับตัวกรอง "Active" ในหน้า Admin):
-    // ทุกสถานะยกเว้น Closed / Cancelled / Unrepairable ที่ผู้แจ้งยืนยันแล้ว
-    const isOutstanding = r => !['Closed', 'Cancelled', 'Unrepairable'].includes(r.status) || (r.status === 'Unrepairable' && !r.unrepairableConfirmedDate);
+    // งานคงค้าง = งานที่ยังไม่ปิดจบ ยกเว้นงานที่ช่างซ่อมเสร็จแล้วรอผู้แจ้งตรวจสอบ (Done / Wait Verify)
+    // ไม่นับ Closed / Cancelled / Done และ Unrepairable ที่ผู้แจ้งยืนยันแล้ว
+    const isOutstanding = r => !['Closed', 'Cancelled', 'Done', 'Unrepairable'].includes(r.status) || (r.status === 'Unrepairable' && !r.unrepairableConfirmedDate);
 
     const replacedJobs = jobId => appData.reqs.filter(x => x.status === 'Cancelled' && x.cancelRefJobId === jobId).map(x => x.jobID);
 
