@@ -2221,6 +2221,10 @@
     }
 
     // ใบที่ถูกยกเลิกแล้วอ้างอิงมาที่ใบนี้ (ใบนี้คือใบใหม่ที่แจ้งแทน)
+    // งานคงค้าง = ยังไม่ปิดจบงาน (นิยามเดียวกับตัวกรอง "Active" ในหน้า Admin):
+    // ทุกสถานะยกเว้น Closed / Cancelled / Unrepairable ที่ผู้แจ้งยืนยันแล้ว
+    const isOutstanding = r => !['Closed', 'Cancelled', 'Unrepairable'].includes(r.status) || (r.status === 'Unrepairable' && !r.unrepairableConfirmedDate);
+
     const replacedJobs = jobId => appData.reqs.filter(x => x.status === 'Cancelled' && x.cancelRefJobId === jobId).map(x => x.jobID);
 
     function outcomeLines(r) {
@@ -2261,6 +2265,15 @@
 
         const sorted = [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0]));
 
+        // จำนวนงานคงค้างแสดงเฉพาะแอดมิน ผู้ใช้ทั่วไปเห็นหัวเดือนตามเดิม
+        const outstandingTag = rows => {
+            if (!appData.isAdmin) return '';
+            const n = rows.filter(isOutstanding).length;
+            return n
+                ? `<span class="text-xs bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded" title="งานที่ยังไม่ปิดจบ">คงค้าง ${n}</span>`
+                : `<span class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded" title="ปิดจบครบทุกงาน">คงค้าง 0</span>`;
+        };
+
         const html = sorted.map(([month, rows], idx) => {
             const rowsHtml = rows.map(r => {
                 const hasRemark  = r.adminRemarks?.trim();
@@ -2291,7 +2304,10 @@
             return `<div class="card overflow-hidden">
                 <div onclick="this.nextElementSibling.classList.toggle('hidden')" class="px-4 py-3 font-bold cursor-pointer hover:bg-slate-50 flex justify-between items-center border-b border-slate-200 bg-slate-50/70">
                     <span class="flex items-center gap-2 text-slate-800 font-semibold">${month}</span>
-                    <span class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded">${rows.length} งาน</span>
+                    <span class="flex items-center gap-1.5">
+                        <span class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded">${rows.length} งาน</span>
+                        ${outstandingTag(rows)}
+                    </span>
                 </div>
                 <div class="${open} divide-y divide-slate-100">${rowsHtml}</div>
             </div>`;
