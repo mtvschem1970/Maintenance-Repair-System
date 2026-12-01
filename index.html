@@ -275,8 +275,8 @@
                 <button type="button" aria-pressed="false" aria-label="กรองงาน: Total" onclick="filterDashboardJobs('Total')" data-filter="Total" class="card kpi-filter p-4"><div class="text-slate-500 text-xs font-bold tracking-wide">TOTAL JOBS</div><div class="text-3xl font-bold text-slate-900 mt-1" id="kpi-total">0</div><div class="text-[11px] text-slate-500">ไม่นับใบที่ยกเลิก</div></d</button>
                 <button type="button" aria-pressed="false" aria-label="กรองงาน: Waiting" onclick="filterDashboardJobs('Waiting')" data-filter="Waiting" class="card kpi-filter p-4 border-l-4 border-l-amber-400"><div class="text-slate-500 text-xs font-bold tracking-wide">WAITING</div><div class="text-3xl font-bold text-amber-600 mt-1" id="kpi-waiting">0</div></d</button>
                 <button type="button" aria-pressed="false" aria-label="กรองงาน: Processing" onclick="filterDashboardJobs('Processing')" data-filter="Processing" class="card kpi-filter p-4 border-l-4 border-l-blue-500"><div class="text-slate-500 text-xs font-bold tracking-wide">PROCESSING</div><div class="text-3xl font-bold text-blue-600 mt-1" id="kpi-processing">0</div></d</button>
-                <button type="button" aria-pressed="false" aria-label="กรองงาน: DoneAndClosed" onclick="filterDashboardJobs('DoneAndClosed')" data-filter="DoneAndClosed" class="card kpi-filter p-4 border-l-4 border-l-emerald-500"><div class="text-slate-500 text-xs font-bold tracking-wide">DONE</div><div class="text-3xl font-bold text-emerald-600 mt-1" id="kpi-done">0</div></d</button>
-                <button type="button" aria-pressed="false" aria-label="กรองงาน: Unrepairable" onclick="filterDashboardJobs('Unrepairable')" data-filter="Unrepairable" class="card kpi-filter p-4 border-l-4 border-l-orange-500"><div class="text-slate-500 text-xs font-bold tracking-wide">UNREPAIRABLE</div><div class="text-3xl font-bold text-orange-700 mt-1" id="kpi-unrepairable">0</div><div class="text-[11px] text-slate-500">ซ่อมไม่ได้</div></d</button>
+                <button type="button" aria-pressed="false" aria-label="กรองงาน: DoneAndClosed" onclick="filterDashboardJobs('DoneAndClosed')" data-filter="DoneAndClosed" class="card kpi-filter p-4 border-l-4 border-l-emerald-500"><div class="text-slate-500 text-xs font-bold tracking-wide">DONE</div><div class="text-3xl font-bold text-emerald-600 mt-1" id="kpi-done">0</div><div class="text-[11px] text-slate-500" id="kpi-done-sub">จบงานแล้ว</div></d</button>
+                <button type="button" aria-pressed="false" aria-label="กรองงาน: Unrepairable" onclick="filterDashboardJobs('Unrepairable')" data-filter="Unrepairable" class="card kpi-filter p-4 border-l-4 border-l-orange-500"><div class="text-slate-500 text-xs font-bold tracking-wide">UNREPAIRABLE</div><div class="text-3xl font-bold text-orange-700 mt-1" id="kpi-unrepairable">0</div><div class="text-[11px] text-slate-500">ซ่อมไม่ได้ (นับรวมใน DONE)</div></d</button>
                 <button type="button" aria-pressed="false" aria-label="กรองงาน: Cancelled" onclick="filterDashboardJobs('Cancelled')" data-filter="Cancelled" class="card kpi-filter p-4 border-l-4 border-l-slate-400"><div class="text-slate-500 text-xs font-bold tracking-wide">CANCELLED</div><div class="text-3xl font-bold text-slate-600 mt-1" id="kpi-cancelled">0</div><div class="text-[11px] text-slate-500" id="kpi-cancel-pending">ยกเลิก</div></d</button>
             </div>
             <div class="grid grid-cols-2 gap-4 mb-6">
@@ -305,7 +305,7 @@
                             <option value="WaitingParts">- รออะไหล่</option>
                             <option value="PendingApproval">- รออนุมัติ</option>
                             <option value="Done">- รอตรวจสอบ/รอปิด (Done)</option>
-                            <option value="DoneAndClosed">ซ่อมเสร็จและปิดงาน (DONE)</option>
+                            <option value="DoneAndClosed">จบงานแล้ว (DONE: เสร็จ/ปิด/ซ่อมไม่ได้)</option>
                             <option value="CancelRequest">- รอยืนยันยกเลิก</option>
                             <option value="Closed">ปิดงานแล้ว (Closed)</option>
                             <option value="Unrepairable">ซ่อมไม่ได้ (Unrepairable)</option>
@@ -2360,8 +2360,11 @@
         $('kpi-waiting-parts').innerText = reqs.filter(x => x.status === 'WaitingParts').length;
         $('kpi-pending-approval').innerText = reqs.filter(x => x.status === 'PendingApproval').length;
         $('kpi-processing').innerText = reqs.filter(x => x.status === 'Processing').length;
-        $('kpi-done').innerText       = reqs.filter(x => x.status === 'Done' || x.status === 'Closed').length;
-        $('kpi-unrepairable').innerText = reqs.filter(x => x.status === 'Unrepairable').length;
+        // DONE = จบงานแล้ว: ซ่อมเสร็จ / ปิดงาน / ประเมินแล้วซ่อมไม่ได้
+        const unrepairable = reqs.filter(x => x.status === 'Unrepairable').length;
+        $('kpi-done').innerText       = reqs.filter(x => x.status === 'Done' || x.status === 'Closed').length + unrepairable;
+        $('kpi-done-sub').innerText   = unrepairable ? `รวมซ่อมไม่ได้ ${unrepairable} ใบ` : 'จบงานแล้ว';
+        $('kpi-unrepairable').innerText = unrepairable;
         $('kpi-cancelled').innerText  = reqs.filter(x => x.status === 'Cancelled').length;
         $('kpi-cancel-pending').innerHTML = pendingCancel ? `<span class="text-red-700 font-semibold">รอยืนยันยกเลิก ${pendingCancel} ใบ</span>` : 'ยกเลิก';
     }
@@ -2381,7 +2384,7 @@
         document.querySelectorAll('#adminTableBody tr').forEach(row => {
             const s = row.dataset.status;
             const active = !['Closed', 'Cancelled', 'Unrepairable'].includes(s) || row.dataset.pending === '1';
-            const statusOk = sf === 'All' ? true : sf === 'Total' ? s !== 'Cancelled' : sf === 'DoneAndClosed' ? ['Done', 'Closed'].includes(s) : sf === 'Active' ? active : sf === 'CancelRequest' ? row.dataset.cancelreq === '1' : s === sf;
+            const statusOk = sf === 'All' ? true : sf === 'Total' ? s !== 'Cancelled' : sf === 'DoneAndClosed' ? ['Done', 'Closed', 'Unrepairable'].includes(s) : sf === 'Active' ? active : sf === 'CancelRequest' ? row.dataset.cancelreq === '1' : s === sf;
             const textOk = !tf || row.innerText.toLowerCase().includes(tf);
             row.style.display = statusOk && textOk ? '' : 'none';
         });
@@ -2646,8 +2649,9 @@
             // ใบที่ยกเลิก (แจ้งผิด/แจ้งซ้ำ) ไม่นับเป็นงานซ่อม
             if (r.status === 'Cancelled') { sum.cancelled++; return; }
             sum.total++;
+            // ซ่อมไม่ได้ ถือว่าจบงานแล้ว (นับใน finished และแสดงแยกเป็นยอดย่อย)
             if (r.status === 'Done' || r.status === 'Closed') sum.finished++;
-            else if (r.status === 'Unrepairable') sum.unrepairable++;
+            else if (r.status === 'Unrepairable') { sum.finished++; sum.unrepairable++; }
             else sum.open++;
 
             const dept = r.positionDept || 'ไม่ระบุแผนก';
@@ -2659,9 +2663,9 @@
         const tile = (label, val, cls) => `<div class="card p-3 ${cls}"><div class="text-xs text-slate-500 font-semibold">${label}</div><div class="text-2xl font-bold mt-0.5">${val}</div></div>`;
         $('statSummary').innerHTML =
             tile('งานแจ้งซ่อม (ไม่รวมยกเลิก)', sum.total, 'text-slate-900') +
-            tile('ซ่อมเสร็จ / ปิดงาน', sum.finished, 'text-emerald-700 border-l-4 border-l-emerald-500') +
+            tile('จบงานแล้ว (รวมซ่อมไม่ได้)', sum.finished, 'text-emerald-700 border-l-4 border-l-emerald-500') +
             tile('กำลังดำเนินการ / รอ', sum.open, 'text-blue-700 border-l-4 border-l-blue-500') +
-            tile('ซ่อมไม่ได้', sum.unrepairable, 'text-orange-700 border-l-4 border-l-orange-500') +
+            tile('ซ่อมไม่ได้ (รวมอยู่ในจบงาน)', sum.unrepairable, 'text-orange-700 border-l-4 border-l-orange-500') +
             tile('ยกเลิก', sum.cancelled, 'text-slate-600 border-l-4 border-l-slate-400');
 
         const byCount = Object.keys(deptStats).sort((a, b) => deptStats[b].count - deptStats[a].count);
