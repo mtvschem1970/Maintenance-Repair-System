@@ -103,6 +103,7 @@ const AUDIT_FIELDS = {
   adminRemarks: "บันทึกช่าง",
   additionalNotes: "หมายเหตุเพิ่มเติม",
   urgency: "ความเร่งด่วน",
+  urgencyReason: "เหตุผลที่แจ้งด่วนมาก",
   cost: "ค่าใช้จ่าย",
   itemsData: "รายการค่าใช้จ่าย / อะไหล่",
   stockUsage: "รายการเบิกสต๊อก",

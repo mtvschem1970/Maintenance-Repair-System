@@ -547,6 +547,7 @@
                             <div><span class="kv-k">รหัส</span><span id="d-equipId" class="kv-v font-mono"></span></div>
                         </div>
                         <div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><span class="kv-k mb-1">อาการเสีย</span><p id="d-prob" class="text-slate-800"></p></div>
+                        <div id="d-urgent-box" class="hidden bg-red-50 p-3 rounded-xl border border-red-200"><span class="text-xs text-red-800 font-semibold block mb-1">เหตุผลที่แจ้งซ่อมด่วนมาก</span><p id="d-urgent-reason" class="text-red-900 whitespace-pre-line"></p></div>
                     </div>
                 </div>
                 <div id="d-admin-sec" class="hidden">
@@ -1027,7 +1028,7 @@
         sheet.getCell('B11').value = 'รายละเอียด:'; sheet.getCell('B11').font = boldFont;
         sheet.mergeCells('C11:F13');
         const prob = sheet.getCell('C11');
-        prob.value = r.problemDetails || '-';
+        prob.value = (r.problemDetails || '-') + (r.urgencyReason ? `\n\nเหตุผลที่แจ้งด่วนมาก: ${r.urgencyReason}` : '');
         prob.alignment = { vertical: 'top', wrapText: true };
         
         ['B10','C10','D10','E10','F10','B11','C11','D11','E11','F11','B12','C12','D12','E12','F12','B13','C13','D13','E13','F13'].forEach(c => setBorder(sheet.getCell(c)));
@@ -1298,6 +1299,7 @@
             "ชื่ออุปกรณ์/สถานที่": r.equipmentLocation || "-",
             "อาการเสีย": r.problemDetails || "-",
             "ความเร่งด่วน": r.urgency === 'High' ? 'ด่วนมาก' : (r.urgency === 'Medium' ? 'ด่วน' : 'ปกติ'),
+            "เหตุผลที่แจ้งด่วนมาก": r.urgencyReason || "-",
             "สถานะงาน": statusLabel(r),
             "ช่างผู้รับผิดชอบ": r.technician || "-",
             "บันทึกช่าง (หมายเหตุ)": r.adminRemarks || "-",
@@ -1692,16 +1694,21 @@
         }
 
         const urg = document.querySelector('input[name="urgency"]:checked').value;
+        let urgencyReason = '';
         if (urg === 'High') {
-            const { isConfirmed } = await Swal.fire({
-                title: 'ยืนยันระดับความเร่งด่วนสูงสุด',
-                text: 'ปัญหาดังกล่าวส่งผลกระทบโดยตรงต่อการทำงานหลักใช่หรือไม่?',
+            const { isConfirmed, value } = await Swal.fire({
+                title: 'ระบุเหตุผลที่ต้องแจ้งซ่อมด่วนมาก',
+                html: '<p class="text-sm text-slate-600">กรุณาอธิบายผลกระทบต่อการทำงาน เพื่อให้ฝ่ายช่างจัดลำดับงานได้ถูกต้อง</p>',
+                input: 'textarea',
+                inputPlaceholder: 'เช่น เครื่องหยุดทำงาน ไลน์ผลิตเดินต่อไม่ได้ / กระทบความปลอดภัย',
+                inputAttributes: { maxlength: '1000', 'aria-label': 'เหตุผลที่ต้องแจ้งซ่อมด่วนมาก' },
                 icon: 'warning', showCancelButton: true,
-                confirmButtonColor: '#ef4444', cancelButtonColor: '#475569',
-                confirmButtonText: 'ใช่, ขอยืนยัน', cancelButtonText: 'ยกเลิก',
-                
+                confirmButtonColor: '#b91c1c', cancelButtonColor: '#475569',
+                confirmButtonText: 'ยืนยันแจ้งด่วนมาก', cancelButtonText: 'ยกเลิก',
+                inputValidator: v => (!v || v.trim().length < 5) ? 'กรุณาพิมพ์เหตุผลอย่างน้อย 5 ตัวอักษร' : undefined
             });
             if (!isConfirmed) return;
+            urgencyReason = String(value || '').trim();
         }
 
         const userPin = $('reqPin').value;
@@ -1724,6 +1731,7 @@
                 equipmentLocation: $('reqEquip').value,
                 problemDetails: $('reqDetail').value,
                 urgency: urg, 
+                urgencyReason: urgencyReason,
                 status: 'Waiting',
                 imageBefore: photoUrls[0] || '',
                 beforePhotos: photoUrls,
@@ -2466,6 +2474,8 @@
         setText('d-equip',  r.equipmentLocation);
         setText('d-equipId',r.equipId);
         setText('d-prob',   r.problemDetails);
+        setText('d-urgent-reason', r.urgencyReason || '');
+        $('d-urgent-box').classList.toggle('hidden', !r.urgencyReason);
 
         const sEl = $('d-status');
         sEl.className = 'font-bold text-lg ';
