@@ -1,14 +1,19 @@
 'use strict';
 // แจ้งเตือนใบแจ้งซ่อมใหม่เข้า LINE กลุ่ม ผ่าน LINE Messaging API
 // ความลับทั้งหมดเก็บใน Secret Manager (firebase functions:secrets:set ...) ไม่เก็บในโค้ด
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
-const { onRequest } = require('firebase-functions/v2/https');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const { shouldNotify, buildMessages, validSignature, replyForEvent } = require('./message');
 
-// ต้องตรงกับ location ของฐานข้อมูล Firestore (ดูได้ที่ Firebase Console > Firestore)
+// ฐานข้อมูลอยู่ asia-southeast3 (กรุงเทพฯ) ซึ่งยังไม่รองรับ Firestore trigger
+// จึงให้หน้าเว็บเรียก Function นี้หลังสร้างใบงาน แล้ว Function อ่านข้อมูลจริงจาก Firestore เอง
 const REGION = 'asia-southeast1';
+const MAX_AGE_MS = 30 * 60 * 1000;
+
+initializeApp();
 
 const LINE_CHANNEL_ACCESS_TOKEN = defineSecret('LINE_CHANNEL_ACCESS_TOKEN');
 const LINE_CHANNEL_SECRET = defineSecret('LINE_CHANNEL_SECRET');
@@ -28,20 +33,24 @@ async function lineApi(path, token, body) {
   }
 }
 
-exports.notifyLineNewRepairJob = onDocumentCreated(
-  {
-    document: 'repairJobs/{jobId}',
-    region: REGION,
-    secrets: [LINE_CHANNEL_ACCESS_TOKEN, LINE_TARGET_ID],
-    retry: false,
-    maxInstances: 2
-  },
-  async (event) => {
-    const job = event.data && event.data.data();
-    const jobId = event.params.jobId;
-    if (!shouldNotify(job)) {
-      logger.info('ข้ามการแจ้งเตือน (ไม่ใช่ใบงานจากหน้าแจ้งซ่อม)', { jobId });
-      return;
+exports.lineNotifyNewJob = onCall(
+  { region: REGION, secrets: [LINE_CHANNEL_ACCESS_TOKEN, LINE_TARGET_ID], maxInstances: 2 },
+  async (request) => {
+    const uid = request.auth && request.auth.uid;
+    const jobId = String((request.data && request.data.jobId) || '');
+    if (!uid) throw new HttpsError('unauthenticated', 'กรุณาเข้าสู่ระบบ');
+    if (!/^[A-Za-z0-9_-]{1,60}$/.test(jobId)) throw new HttpsError('invalid-argument', 'เลขใบงานไม่ถูกต้อง');
+    const db = getFirestore();
+    const job = (await db.collection('repairJobs').doc(jobId).get()).data();
+    // ส่งได้เฉพาะคนที่สร้างใบงานนั้นเอง ใบงานยังใหม่ และส่งได้ครั้งเดียวต่อใบ
+    if (!shouldNotify(job) || job.requesterUid !== uid) throw new HttpsError('permission-denied', 'ไม่มีสิทธิ์');
+    const created = Date.parse(job.requestDate || '');
+    if (!(Date.now() - created < MAX_AGE_MS)) return { sent: false, reason: 'old' };
+    try {
+      await db.collection('_lineNotified').doc(jobId).create({ uid, at: FieldValue.serverTimestamp() });
+    } catch (err) {
+      if (err.code === 6) return { sent: false, reason: 'duplicate' }; // ALREADY_EXISTS
+      throw err;
     }
     const token = LINE_CHANNEL_ACCESS_TOKEN.value().trim();
     const to = LINE_TARGET_ID.value().trim();
@@ -49,11 +58,16 @@ exports.notifyLineNewRepairJob = onDocumentCreated(
       await lineApi('push', token, { to, messages: buildMessages(job, jobId) });
     } catch (err) {
       // ถ้ารูปมีปัญหา (LINE ตอบ 400) ลองส่งเฉพาะข้อความอีกครั้ง
-      if (err.status !== 400 || buildMessages(job, jobId).length < 2) throw err;
+      if (err.status !== 400 || buildMessages(job, jobId).length < 2) {
+        logger.error('ส่ง LINE ไม่สำเร็จ', { jobId, error: err.message });
+        await db.collection('_lineNotified').doc(jobId).delete().catch(() => {});
+        throw new HttpsError('internal', 'ส่ง LINE ไม่สำเร็จ');
+      }
       logger.warn('ส่งพร้อมรูปไม่สำเร็จ ส่งเฉพาะข้อความแทน', { jobId, error: err.message });
       await lineApi('push', token, { to, messages: buildMessages(job, jobId, false) });
     }
     logger.info('ส่งแจ้งเตือน LINE แล้ว', { jobId });
+    return { sent: true };
   }
 );
 

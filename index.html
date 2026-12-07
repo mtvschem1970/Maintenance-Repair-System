@@ -1742,6 +1742,10 @@
             const created=await callBackend('createRequest',payload);
             const newId=created.jobId; payload.jobID=newId;
 
+            // แจ้งเตือนใบงานใหม่เข้า LINE กลุ่ม (ไม่รอผล และไม่กระทบการแจ้งซ่อมถ้าส่งไม่สำเร็จ)
+            try { backend.httpsCallable('lineNotifyNewJob')({ jobId: newId }).catch(e => console.warn('LINE notify failed', e)); }
+            catch (e) { console.warn('LINE notify failed', e); }
+
             let assetLink = { linked: false };
             try { assetLink = await syncRepairToAsset(payload); }
             catch (e) { console.warn('Asset sync failed', e); assetLink = { linked: false, error: true }; }
