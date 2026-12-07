@@ -1,9 +1,11 @@
 # แจ้งเตือนใบแจ้งซ่อมใหม่เข้า LINE กลุ่ม
 
-เมื่อมีคนส่งใบแจ้งซ่อมจากหน้าเว็บ (เอกสารใหม่ใน `repairJobs`) Cloud Function `notifyLineNewRepairJob` จะส่งข้อความเข้า LINE กลุ่มทันที ผ่าน **LINE Messaging API** (LINE Notify ปิดบริการไปแล้ว)
+เมื่อมีคนส่งใบแจ้งซ่อมจากหน้าเว็บ หน้าเว็บจะเรียก Cloud Function `lineNotifyNewJob` ซึ่งอ่านใบงานจาก Firestore แล้วส่งข้อความเข้า LINE กลุ่มทันที ผ่าน **LINE Messaging API** (LINE Notify ปิดบริการไปแล้ว)
 
 ข้อความประกอบด้วย เลขที่ใบงาน ผู้แจ้ง/แผนก เบอร์โทร อุปกรณ์/สถานที่ อาการ ความเร่งด่วน (และเหตุผล ถ้าเป็นด่วนมาก) เวลาแจ้ง ลิงก์เข้าระบบ และรูปแรกที่แนบ
 
+- ฐานข้อมูลอยู่ asia-southeast3 (กรุงเทพฯ) ซึ่ง Google ยังไม่รองรับ Firestore trigger จึงใช้วิธีให้หน้าเว็บเรียกแทน
+- กันสแปม: ส่งได้เฉพาะผู้ที่สร้างใบงานนั้นเอง ภายใน 30 นาที และครั้งเดียวต่อใบ (จดไว้ใน `_lineNotified/{jobId}` ซึ่งเขียนได้เฉพาะ Function)
 - ใบงานที่ Admin นำเข้าจาก Excel จะ **ไม่** แจ้งเตือน (กันข้อความท่วมกลุ่ม)
 - Token / Secret / Group ID เก็บใน Secret Manager ของ Firebase ไม่อยู่ในโค้ด
 - โค้ดนี้แยกเป็น codebase ชื่อ `line-notify` การ deploy จะไม่ไปแตะ Function เดิม (`maintenanceAdminLogin`, `maintenanceAdminSession`)
@@ -39,7 +41,6 @@ firebase deploy --only functions:line-notify
 ```
 เมื่อเสร็จ CLI จะแสดง URL ของ `lineWebhook` เช่น `https://asia-southeast1-maintenance-system-e6ed7.cloudfunctions.net/lineWebhook`
 
-> ถ้า deploy แจ้งว่า region ไม่ตรงกับฐานข้อมูล ให้ดู location ของ Firestore ที่ Firebase Console > Firestore แล้วแก้ค่า `REGION` ใน `functions-line/index.js` ให้ตรง
 
 ### 5. ผูก Webhook และหา Group ID
 1. ใน LINE Developers แท็บ **Messaging API** ใส่ URL ข้างบนใน **Webhook URL** กด **Verify** (ต้องขึ้น Success) และเปิด **Use webhook**
@@ -52,7 +53,7 @@ firebase deploy --only functions:line-notify
 ```
 
 ### 6. ทดสอบ
-ส่งใบแจ้งซ่อมจากหน้าเว็บ 1 ใบ ข้อความควรเข้ากลุ่มภายในไม่กี่วินาที ถ้าไม่เข้า ดู log ที่ Firebase Console > Functions > `notifyLineNewRepairJob` > Logs
+ส่งใบแจ้งซ่อมจากหน้าเว็บ 1 ใบ ข้อความควรเข้ากลุ่มภายในไม่กี่วินาที ถ้าไม่เข้า ดู log ที่ Firebase Console > Functions > `lineNotifyNewJob` > Logs
 
 ## โควตาข้อความ
 LINE นับข้อความแบบ push ตาม **จำนวนคนในกลุ่ม** เช่น กลุ่ม 10 คน แจ้งซ่อม 1 ใบ = 10 ข้อความ แผนฟรีของไทยได้ 300 ข้อความ/เดือน (ประมาณ 30 ใบ/เดือน สำหรับกลุ่ม 10 คน) ถ้าไม่พอ ให้ใช้กลุ่มเล็กเฉพาะช่าง หรืออัปเกรดแผน OA
