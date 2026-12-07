@@ -5,6 +5,8 @@ rules_version = '2';
 // _requestProofs: private, short-lived PIN submissions used in an atomic batch.
 // _jobCounters and _jobDeletions: atomic numbering/deletion bookkeeping.
 // 2026-11-14: validJobUpdate checks only changed fields, inline, to stay under the 1000-expression limit; stockUsage is checked as a list only.
+// 2026-12-07: super-admin create (request form, Excel import) went over the limit after beforePhotos/afterPhotos were added:
+//   str/date/url read each field once, and jobAudit leaves actor/time/before/after checks to the log's own rule.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
@@ -19,9 +21,9 @@ service cloud.firestore {
     }
     function isSuper() { return isAdmin() && request.auth.token.adminRole == 'super'; }
     function actorMatches(a) { return a is map && a.keys().hasOnly(['uid','role']) && a.uid == request.auth.uid && a.role == request.auth.token.adminRole; }
-    function str(d,k,n) { return d.get(k,'') is string && d.get(k,'').size() <= n; }
-    function date(d,k) { return d.get(k,null) == null || (str(d,k,40) && d[k].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*Z$')); }
-    function url(d,k) { return d.get(k,'') == '' || (str(d,k,4096) && d[k].matches('^https://.*')); }
+    function str(d,k,n) { let v=d.get(k,''); return v is string && v.size() <= n; }
+    function date(d,k) { let v=d.get(k,null); return v == null || (v is string && v.size() <= 40 && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*Z$')); }
+    function url(d,k) { let v=d.get(k,''); return v == '' || (v is string && v.size() <= 4096 && v.matches('^https://.*')); }
     // stockUsage rows are written only by signed-in admins; a deep per-row check costs ~60 expressions per row and hits Firestore's 1000-expression limit.
     // beforePhotos: list of URLs, afterPhotos: list of {url,pairWith}; at most 6 each. Rows are not deep-checked (expression limit).
     function photos(d,k) { return d.get(k,[]) is list && d.get(k,[]).size()<=6; }
@@ -100,9 +102,9 @@ service cloud.firestore {
     }
     function jobAudit(id,op,before,after,logId) {
       let log=getAfter(/databases/$(database)/documents/adminLogs/$(logId)).data;
+      // The log's own create rule (validAudit) already ties actor, timestamp, before and after to this job in the same commit.
       return !exists(/databases/$(database)/documents/adminLogs/$(logId))
-        && log.kind=='job' && log.operation==op && log.target==id && actorMatches(log.actor)
-        && log.timestamp==request.time && log.before==before && log.after==after;
+        && log.kind=='job' && log.operation==op && log.target==id;
     }
     function validProof(p,proofId) {
       let before=get(/databases/$(database)/documents/repairJobs/$(p.jobId)).data;
