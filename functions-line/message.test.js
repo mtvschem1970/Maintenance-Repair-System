@@ -20,17 +20,19 @@ test('only requester-submitted jobs notify', () => {
 test('text has all key fields', () => {
   const t = m.buildText(job, 'x');
   console.log(t);
-  for (const s of ['[ด่วนมาก]', 'MTN-2026-0150', 'สมชาย ใจดี', 'EQ-001', 'มอเตอร์ไม่หมุน', 'ไลน์ผลิตหยุด', '10:15', m.SITE_URL, 'รูปประกอบ: 2 รูป'])
+  for (const s of ['[ด่วนมาก]', 'MTN-2026-0150', 'สมชาย ใจดี (ช่างเทคนิค / ผลิต)', 'โทร 0812345678', 'รหัส EQ-001', 'มอเตอร์ไม่หมุน', 'ความเร่งด่วน\n🔴 ด่วนมาก\nเหตุผล: ไลน์ผลิตหยุด', '🔴 [ด่วนมาก] ใบแจ้งซ่อมใหม่', '10:15', m.SITE_URL, 'รูปประกอบ 2 รูป'])
     assert.ok(t.includes(s), s);
-  assert.ok(t.includes('\n\nดูรายละเอียด'));
+  assert.ok(t.includes('\n\nอาการที่พบ\nมอเตอร์'));
 });
 
 test('normal urgency hides reason and empty lines', () => {
   const t = m.buildText({ ...job, urgency: 'Low', urgencyReason: 'x', phoneNumber: '', beforePhotos: [] }, 'x');
   assert.ok(!t.includes('เหตุผล'));
   assert.ok(!t.includes('โทร'));
-  assert.ok(t.startsWith('ใบแจ้งซ่อมใหม่\n'));
-  assert.ok(!/\n\n.*\n\n/s.test(t));
+  assert.ok(t.startsWith('🟢 [ปกติ] ใบแจ้งซ่อมใหม่\n'));
+  assert.ok(m.buildText({ ...job, urgency: 'Medium' }, 'x').startsWith('🟡 [ด่วน] ใบแจ้งซ่อมใหม่\n'));
+  assert.ok(!t.includes('\n\n\n'));
+  assert.ok(m.buildText({ ...job, urgencyReason: '' }, 'x').includes('เหตุผล: -'));
 });
 
 test('photo message attached only for https', () => {

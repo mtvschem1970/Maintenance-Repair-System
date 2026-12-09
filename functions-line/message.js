@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 
 const SITE_URL = 'https://mtvschem1970.github.io/Maintenance-Repair-System/';
 const URGENCY = { High: 'ด่วนมาก', Medium: 'ด่วน', Low: 'ปกติ' };
+const DOT = { High: '\u{1F534}', Medium: '\u{1F7E1}', Low: '\u{1F7E2}' };
 
 function clip(value, max) {
   const text = String(value == null ? '' : value).trim();
@@ -25,28 +26,34 @@ function shouldNotify(job) {
   return !!(job && job.requesterUid);
 }
 
+const RULE = '━━━━━━━━━━━━';
+
+// จัดข้อความเป็นหัวข้อ: ชื่อหัวข้ออยู่บรรทัดหนึ่ง ค่าอยู่บรรทัดถัดไป เว้นบรรทัดระหว่างหัวข้อ
 function buildText(job, jobId) {
   const urgency = URGENCY[job.urgency] || 'ปกติ';
-  const head = job.urgency === 'High' ? '[ด่วนมาก] ใบแจ้งซ่อมใหม่'
-    : job.urgency === 'Medium' ? '[ด่วน] ใบแจ้งซ่อมใหม่' : 'ใบแจ้งซ่อมใหม่';
-  const equipment = [clip(job.equipmentLocation, 150), job.equipId ? `(รหัส ${clip(job.equipId, 50)})` : '']
-    .filter(Boolean).join(' ');
-  const requester = [clip(job.requesterName, 80), clip(job.positionDept, 80)].filter(Boolean).join(' / ');
-  const lines = [
-    head,
-    `เลขที่: ${job.jobID || jobId}`,
-    `ผู้แจ้ง: ${requester || '-'}`,
-    job.phoneNumber ? `โทร: ${clip(job.phoneNumber, 30)}` : '',
-    `อุปกรณ์/สถานที่: ${equipment || '-'}`,
-    `อาการ: ${clip(job.problemDetails, 500) || '-'}`,
-    `ความเร่งด่วน: ${urgency}`,
-    job.urgency === 'High' && job.urgencyReason ? `เหตุผลที่ด่วนมาก: ${clip(job.urgencyReason, 300)}` : '',
-    `เวลาแจ้ง: ${bangkokTime(job.requestDate)}`,
-    Array.isArray(job.beforePhotos) && job.beforePhotos.length > 1 ? `รูปประกอบ: ${job.beforePhotos.length} รูป` : '',
-    '',
-    `ดูรายละเอียด: ${SITE_URL}`
+  const dot = DOT[job.urgency] || DOT.Low;
+  const head = `${dot} [${urgency}] ใบแจ้งซ่อมใหม่`;
+  const section = (title, ...values) => {
+    const body = values.filter(Boolean);
+    return body.length ? [title, ...body].join('\n') : '';
+  };
+  const dept = clip(job.positionDept, 80);
+  const photos = Array.isArray(job.beforePhotos) ? job.beforePhotos.length : (job.imageBefore ? 1 : 0);
+  const reason = job.urgency === 'High' ? clip(job.urgencyReason, 300) : '';
+  const parts = [
+    `${head}\n${RULE}`,
+    section('เลขที่ใบงาน', job.jobID || jobId),
+    section('ผู้แจ้ง', (clip(job.requesterName, 80) || '-') + (dept ? ` (${dept})` : ''),
+      job.phoneNumber ? `โทร ${clip(job.phoneNumber, 30)}` : ''),
+    section('อุปกรณ์ / สถานที่', clip(job.equipmentLocation, 150) || '-',
+      job.equipId ? `รหัส ${clip(job.equipId, 50)}` : ''),
+    section('อาการที่พบ', clip(job.problemDetails, 500) || '-'),
+    section('ความเร่งด่วน', `${dot} ${urgency}`, job.urgency === 'High' ? `เหตุผล: ${reason || '-'}` : ''),
+    section('เวลาแจ้ง', bangkokTime(job.requestDate)),
+    photos > 1 ? `รูปประกอบ ${photos} รูป (แสดงรูปแรกด้านล่าง)` : '',
+    `${RULE}\nดูรายละเอียด\n${SITE_URL}`
   ];
-  return lines.filter((line, i) => line !== '' || i === lines.length - 2).join('\n');
+  return parts.filter(Boolean).join('\n\n');
 }
 
 function firstPhoto(job) {
