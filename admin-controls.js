@@ -27,6 +27,7 @@ function setAdminSession(actor) {
   appData.adminRole = actor?.role || null;
   appData.adminName = actor?.name || "";
   applyAdminPermissions();
+  globalThis.systemMode?.render();
 }
 
 async function initializeSession() {
@@ -40,6 +41,7 @@ async function initializeSession() {
     });
     if (!user) await auth.signInAnonymously();
     const token = await auth.currentUser.getIdTokenResult();
+    if (!token.claims.adminRole) globalThis.systemMode?.set("login", "firebase");
     if (token.claims.adminRole) {
       try {
         setAdminSession((await callBackend("adminSession")).actor);
