@@ -2574,6 +2574,7 @@
             const session=await callBackend('adminSession',{});
             setAdminSession(session.actor); await loadSystemConfig(); await refreshData(true);
             Swal.close(); switchTab('dashboard');
+            if(result.viaBackup)Swal.fire('เข้าสู่ระบบด้วยระบบสำรอง','ระบบหลักของ Firebase ขัดข้องอยู่ จึงล็อกอินผ่าน Google แทน ใช้งานได้ตามปกติ ยกเว้นเปลี่ยนรหัสผ่านและตั้งค่าบัญชี Admin','info');
         } catch(e) {setAdminSession(null); await auth.signOut(); await auth.signInAnonymously(); Swal.fire('เข้าสู่ระบบไม่สำเร็จ',e.message,'error');}
     }
 
