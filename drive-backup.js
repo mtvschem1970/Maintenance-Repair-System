@@ -288,7 +288,7 @@ globalThis.systemMode = (() => {
     if (!el) return;
     const backup = onBackup().length > 0;
     // เห็นเฉพาะแอดมิน
-    el.className = (globalThis.appData?.isAdmin ? '' : 'hidden ') + 'h-7 px-2 rounded-full border text-xs flex items-center gap-1.5 ' +
+    el.className = (typeof appData !== 'undefined' && appData.isAdmin ? '' : 'hidden ') + 'h-7 px-2 rounded-full border text-xs flex items-center gap-1.5 ' +
       (backup ? 'border-amber-300/60 text-amber-100 bg-amber-500/20' : 'border-emerald-300/40 text-emerald-100 bg-emerald-500/10');
     el.innerHTML = `<span class="h-2 w-2 rounded-full ${backup ? 'bg-amber-400' : 'bg-emerald-400'}"></span>${backup ? '<span class="sm:hidden">ระบบสำรอง</span><span class="hidden sm:inline">ระบบสำรอง (Google)</span>' : '<span>ระบบหลัก</span>'}`;
     el.title = backup ? 'กำลังใช้ระบบสำรองของ Google: ' + onBackup().map(k => LABEL[k]).join(', ') : 'ใช้ระบบหลัก (Firebase) ตามปกติ';
