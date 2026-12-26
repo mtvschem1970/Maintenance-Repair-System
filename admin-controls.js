@@ -40,6 +40,7 @@ async function initializeSession() {
     });
     if (!user) await auth.signInAnonymously();
     const token = await auth.currentUser.getIdTokenResult();
+    if (!token.claims.adminRole) globalThis.systemMode?.set("login", "firebase");
     if (token.claims.adminRole) {
       try {
         setAdminSession((await callBackend("adminSession")).actor);

@@ -152,22 +152,23 @@ globalThis.maintenanceData = (() => {
   const outageError = () => new Error('ระบบหลัก (Firebase Cloud Functions) ขัดข้องชั่วคราว รายการนี้ทำได้เมื่อระบบหลักกลับมา');
   const roleName = role => role==='super'?'Admin ใหญ่':'Admin รอง';
   async function adminLogin(password) {
-    try {return await invoke('adminLogin',{password});}
+    try {const result=await invoke('adminLogin',{password});globalThis.systemMode?.set('login','firebase');return result;}
     catch(e) {
       if(!isOutage(e)||!backupReady())throw e;
       console.warn('maintenanceAdminLogin unavailable, using Google backup login',e);
-      try {const result=await globalThis.driveBackup.adminLogin(password);return {...result,viaBackup:true};}
+      try {const result=await globalThis.driveBackup.adminLogin(password);globalThis.systemMode?.set('login','google');return {...result,viaBackup:true};}
       catch(backupError) {throw new Error('ระบบหลักขัดข้อง จึงลองล็อกอินสำรองของ Google แล้ว: '+backupError.message);}
     }
   }
   async function adminSession(data) {
-    try {return await invoke('adminSession',data);}
+    try {const result=await invoke('adminSession',data);globalThis.systemMode?.set('login','firebase');return result;}
     catch(e) {
       if(!isOutage(e))throw e;
       // token ยังถูกตรวจซ้ำโดย Firestore Rules (_adminAccess) ทุกครั้งที่อ่าน/เขียน
       const user=auth.currentUser,claims=user?(await user.getIdTokenResult()).claims:{};
       const role=claims.adminRole;
       if(!['super','limited'].includes(role)||user.uid!=='maintenance-'+role)throw e;
+      globalThis.systemMode?.set('login','google');
       return {actor:{uid:user.uid,role,name:claims.loginVia==='google-backup'?'ล็อกอินสำรอง':roleName(role)},viaBackup:true};
     }
   }

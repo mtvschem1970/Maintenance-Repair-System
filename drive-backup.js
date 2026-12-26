@@ -83,6 +83,7 @@ globalThis.driveBackup = (() => {
       const ref = storage.ref(path);
       await ref.putString(dataUrl, 'data_url');
       const url = await ref.getDownloadURL();
+      globalThis.systemMode?.set('photos', 'firebase');
       if (enabled()) {
         call('upload', { path, dataUrl, mode: 'copy' })
           .then(r => { if (r.id) remember(path, r.id); })
@@ -95,6 +96,7 @@ globalThis.driveBackup = (() => {
       try {
         const r = await call('upload', { path, dataUrl, mode: 'pending' });
         fallbackCount++;
+        globalThis.systemMode?.set('photos', 'google');
         return r.url;
       } catch (e2) {
         throw new Error(`${err?.message || err}\n(ส่งรูปไป Google Drive สำรองก็ไม่สำเร็จ: ${e2.message})`);
@@ -268,4 +270,41 @@ globalThis.driveBackup = (() => {
   const adminLogin = password => call('adminLogin', { password });
 
   return { enabled, adminLogin, isDriveUrl, uploadPhoto, takeFallbackCount, fetchBase64, autoRun, renderStatus, runFromSettings, migratePending, backupExisting };
+})();
+
+/* ป้ายบอกระบบที่เว็บใช้อยู่ตอนนี้ (มุมขวาบน)
+ *  - ระบบหลัก = Firebase ทั้งหมด
+ *  - ระบบสำรอง = ล็อกอิน Admin และ/หรือการเก็บรูป กำลังใช้ Google (Apps Script / Google Drive) แทน
+ */
+globalThis.systemMode = (() => {
+  const KEY = 'systemMode';
+  let state = { login: 'firebase', photos: 'firebase' };
+  try { state = { ...state, ...JSON.parse(sessionStorage.getItem(KEY) || '{}') }; } catch { /* ไม่มี sessionStorage */ }
+  const LABEL = { login: 'ล็อกอิน Admin', photos: 'การเก็บรูป' };
+  const onBackup = () => Object.keys(LABEL).filter(k => state[k] === 'google');
+
+  function render() {
+    const el = document.getElementById('systemModeBadge');
+    if (!el) return;
+    const backup = onBackup().length > 0;
+    el.className = 'h-7 px-2 rounded-full border text-xs flex items-center gap-1.5 ' +
+      (backup ? 'border-amber-300/60 text-amber-100 bg-amber-500/20' : 'border-emerald-300/40 text-emerald-100 bg-emerald-500/10');
+    el.innerHTML = `<span class="h-2 w-2 rounded-full ${backup ? 'bg-amber-400' : 'bg-emerald-400'}"></span>${backup ? '<span class="sm:hidden">ระบบสำรอง</span><span class="hidden sm:inline">ระบบสำรอง (Google)</span>' : '<span>ระบบหลัก</span>'}`;
+    el.title = backup ? 'กำลังใช้ระบบสำรองของ Google: ' + onBackup().map(k => LABEL[k]).join(', ') : 'ใช้ระบบหลัก (Firebase) ตามปกติ';
+  }
+  function set(part, mode) {
+    if (!(part in LABEL) || state[part] === mode) return;
+    state[part] = mode;
+    try { sessionStorage.setItem(KEY, JSON.stringify(state)); } catch { /* เต็ม */ }
+    render();
+  }
+  function explain() {
+    const row = k => `<tr><td class="py-1 pr-4 text-left">${LABEL[k]}</td><td class="py-1 text-left font-semibold ${state[k] === 'google' ? 'text-amber-700' : 'text-emerald-700'}">${state[k] === 'google' ? 'ระบบสำรอง (Google)' : 'ระบบหลัก (Firebase)'}</td></tr>`;
+    const note = onBackup().length
+      ? 'Firebase ขัดข้องบางส่วน ระบบจึงใช้ Google แทนชั่วคราว ใช้งานได้ตามปกติ เมื่อ Firebase กลับมา ระบบจะกลับไปใช้ระบบหลักเอง'
+      : 'ทุกอย่างทำงานบน Firebase ตามปกติ ถ้า Firebase ขัดข้อง ระบบจะสลับไปใช้ Google ให้เอง และป้ายนี้จะเปลี่ยนเป็นสีส้ม';
+    Swal.fire({ title: 'ระบบที่ใช้อยู่ตอนนี้', html: `<table class="mx-auto text-sm">${row('login')}${row('photos')}</table><p class="mt-3 text-sm text-slate-600">${note}</p>`, confirmButtonText: 'ปิด' });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render); else render();
+  return { set, explain, get: () => ({ ...state }) };
 })();
