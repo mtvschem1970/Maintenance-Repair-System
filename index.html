@@ -398,6 +398,16 @@
                 <button id="limited-account-save" onclick="saveLimitedAdminAccount()" disabled class="btn-primary px-4 py-2">บันทึกบัญชี Admin รอง</button>
                 <button onclick="refreshAdminAccountStatus()" class="btn-soft px-4 py-2">ตรวจสถานะอีกครั้ง</button>
             </div>
+            <div class="card p-5 space-y-3">
+                <h3 class="card-title">ที่เก็บรูปสำรอง (Google Drive)</h3>
+                <p class="text-sm text-slate-500">รูปหลักยังเก็บใน Firebase ระบบเก็บสำเนาไว้ใน Google Drive และถ้า Firebase ไม่รับรูป จะเก็บรูปใหม่ไว้ใน Drive ชั่วคราว แล้วย้ายกลับ Firebase ให้เองเมื่อกลับมาปกติ</p>
+                <div id="drive-backup-status" class="text-sm text-slate-700 space-y-1">-</div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="drive-backup-run" onclick="driveBackup.runFromSettings('backup')" class="btn-primary px-4 py-2">สำรองรูปทั้งหมดตอนนี้</button>
+                    <button id="drive-backup-migrate" onclick="driveBackup.runFromSettings('migrate')" class="btn-soft px-4 py-2">ย้ายรูปจาก Drive กลับ Firebase</button>
+                    <a id="drive-backup-folder" href="#" target="_blank" rel="noopener" class="hidden btn-soft px-4 py-2">เปิดโฟลเดอร์ใน Drive</a>
+                </div>
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="card p-5"><h3 class="card-title mb-3">แผนก</h3><div class="flex gap-2 mb-3"><input id="new-dept" class="field-sm flex-1" placeholder="เพิ่มแผนก"><button onclick="modifyList('depts','add','new-dept')" class="btn-success px-3">เพิ่ม</button></div><ul id="list-depts" class="max-h-52 overflow-y-auto"></ul></div>
                 <div class="card p-5"><h3 class="card-title mb-3">ช่าง</h3><div class="flex gap-2 mb-3"><input id="new-tech" class="field-sm flex-1" placeholder="เพิ่มช่าง"><button onclick="modifyList('techs','add','new-tech')" class="btn-success px-3">เพิ่ม</button></div><ul id="list-techs" class="max-h-52 overflow-y-auto"></ul></div>
@@ -875,7 +885,10 @@
 
     // ฟังก์ชันดึงรูปภาพและแปลงให้เป็น Base64 แบบสมบูรณ์
     async function getBase64Image(url) {
-        if (!url || url.includes('drive.google')) return null; 
+        if (!url) return null;
+        // รูปที่เก็บไว้ใน Google Drive สำรอง ดึงผ่านสคริปต์ของระบบ
+        if (driveBackup.isDriveUrl(url)) return driveBackup.fetchBase64(url).catch(() => null);
+        if (url.includes('drive.google')) return null; 
         
         try {
             let res;
@@ -883,6 +896,9 @@
                 res = await fetch(url);
                 if(!res.ok) throw new Error("Fetch failed");
             } catch(e) {
+                // Firebase เปิดรูปไม่ได้ -> ใช้สำเนาใน Google Drive ถ้ามี
+                const backup = driveBackup.enabled() ? await driveBackup.fetchBase64(url).catch(() => null) : null;
+                if (backup) return backup;
                 const proxyUrl = "https://api.allorigins.win/raw?url=" + encodeURIComponent(url);
                 res = await fetch(proxyUrl);
             }
@@ -1592,9 +1608,8 @@
         return Promise.all(photoPicker[kind].map(async it => {
             if (it.url) return it.url;
             const data = await fileToBase64(it.file);
-            const ref = storage.ref(pathFor());
-            await ref.putString(data, 'data_url');
-            it.url = await ref.getDownloadURL();
+            // Firebase ก่อนเสมอ ถ้า Firebase ไม่รับรูป จะเก็บไว้ใน Google Drive แทน (drive-backup.js)
+            it.url = await driveBackup.uploadPhoto(pathFor(), data);
             return it.url;
         }));
     }
@@ -1956,6 +1971,8 @@
             renderStatus();
             if (appData.isAdmin) renderAdmin();
             updateDashboard();
+            // แอดมิน: ย้ายรูปที่ค้างใน Google Drive กลับ Firebase และสำรองรูปใหม่ไป Drive (เบื้องหลัง)
+            if (appData.isAdmin) driveBackup.autoRun();
         } catch (e) { console.warn('refreshData failed', e); }
         if (!silent) Swal.close();
     }
@@ -2049,6 +2066,7 @@
             const prevJob = appData.reqs.find(x => x.jobID === jobId) || {};
             const prevPhotos = jobPhotos(prevJob);
             const showAfter = $('adminImageSection').style.display !== 'none';
+            driveBackup.takeFallbackCount();
             const beforeUrls = await uploadPickerPhotos('before', () => `jobs/${jobId}_BEFORE_${photoId()}.jpg`);
             if (JSON.stringify(beforeUrls) !== JSON.stringify(prevPhotos.before)) {
                 updateData.beforePhotos = beforeUrls;
@@ -2122,7 +2140,8 @@
             await syncJobById(jobId);
             closeModal();
             refreshData(true);
-            Swal.fire('Saved', 'บันทึกข้อมูลเรียบร้อยแล้ว', 'success');
+            const viaDrive = driveBackup.takeFallbackCount();
+            Swal.fire('Saved', 'บันทึกข้อมูลเรียบร้อยแล้ว' + (viaDrive ? ` (Firebase ไม่รับรูป ${viaDrive} รูป จึงเก็บไว้ใน Google Drive ชั่วคราว ระบบจะย้ายกลับให้เองเมื่อ Firebase กลับมา)` : ''), 'success');
         } catch (e) { Swal.fire('Error', String(e), 'error'); }
     }
 
@@ -2581,6 +2600,7 @@
             refreshAdminAccountStatus();
             loadAdminLogs(true);
             renderRequesterPins();
+            driveBackup.renderStatus();
         }
         if (sectionId) $('view-' + sectionId).scrollIntoView({block:'start'});
         else document.querySelector('main').scrollTop = 0;
@@ -2703,5 +2723,6 @@
     </script>
     <script src="data-store.js"></script>
     <script src="admin-controls.js"></script>
+    <script src="drive-backup.js"></script>
 </body>
 </html>
