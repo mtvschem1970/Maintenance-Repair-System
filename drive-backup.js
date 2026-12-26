@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const DRIVE_BACKUP_URL = 'https://script.google.com/macros/s/AKfycbz5Nk8mUY4PeCj65wbAvuZoB4vlVpXXW5V2FfTheTVJjixa3lhaO7ztPJ9L7HQuqOcliQ/exec';
+const DRIVE_BACKUP_URL = 'https://script.google.com/macros/s/AKfycbwO_RCsW1J92G3RWshZNtuanKRURUoMmtR1n31VRea_HaVooqA4PYoZvZYUOcmiVMtERw/exec';
 
 globalThis.driveBackup = (() => {
   const STORAGE_PREFIX = 'https://firebasestorage.googleapis.com/v0/b/maintenance-system-e6ed7.firebasestorage.app/o/';
