@@ -2,12 +2,13 @@
  *  - อัปโหลดรูป: ส่งเข้า Firebase ก่อนเสมอ ถ้า Firebase ไม่รับ จะส่งไป Google Drive แทน งานยังบันทึกได้
  *  - รูปที่ส่งเข้า Firebase สำเร็จ จะถูกเก็บสำเนาไว้ใน Drive ด้วย (เบื้องหลัง ไม่ต้องรอ)
  *  - ถ้ารูปจาก Firebase เปิดไม่ขึ้น หน้าเว็บจะดึงสำเนาจาก Drive มาแสดงแทน
+ *  - ล็อกอิน Admin: ถ้า Cloud Functions ล่ม data-store.js จะมาขอล็อกอินด้วยรหัสสำรองที่ Apps Script แทน
  *  - หน้า Admin: สำรองรูปเก่าไป Drive และย้ายรูปที่ค้างใน Drive กลับ Firebase เมื่อ Firebase กลับมา
  * ตั้งค่า: วาง URL ของ Google Apps Script (ดู google-drive-backup/README.md) ที่ DRIVE_BACKUP_URL
  */
 'use strict';
 
-const DRIVE_BACKUP_URL = 'https://script.google.com/macros/s/AKfycbz5Nk8mUY4PeCj65wbAvuZoB4vlVpXXW5V2FfTheTVJjixa3lhaO7ztPJ9L7HQuqOcliQ/exec';
+const DRIVE_BACKUP_URL = 'https://script.google.com/macros/s/AKfycbwO_RCsW1J92G3RWshZNtuanKRURUoMmtR1n31VRea_HaVooqA4PYoZvZYUOcmiVMtERw/exec';
 
 globalThis.driveBackup = (() => {
   const STORAGE_PREFIX = 'https://firebasestorage.googleapis.com/v0/b/maintenance-system-e6ed7.firebasestorage.app/o/';
@@ -263,5 +264,8 @@ globalThis.driveBackup = (() => {
     } finally { busy = false; renderStatus(); }
   }
 
-  return { enabled, isDriveUrl, uploadPhoto, takeFallbackCount, fetchBase64, autoRun, renderStatus, runFromSettings, migratePending, backupExisting };
+  // ---------------------------------------------------------------- ล็อกอิน Admin สำรอง (ใช้ตอน Cloud Functions ล่ม)
+  const adminLogin = password => call('adminLogin', { password });
+
+  return { enabled, adminLogin, isDriveUrl, uploadPhoto, takeFallbackCount, fetchBase64, autoRun, renderStatus, runFromSettings, migratePending, backupExisting };
 })();

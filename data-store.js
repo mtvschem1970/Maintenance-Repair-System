@@ -141,12 +141,40 @@ globalThis.maintenanceData = (() => {
   }
   async function verifyAdmin(input) {
     await actor(true);
-    if(input.password!==undefined){const result=await invoke('maintenanceAdminLogin',{password:input.password});if(result.actor?.role!=='super')fail('รหัส Admin ใหญ่ไม่ถูกต้อง');}
+    if(input.password!==undefined){const result=await adminLogin(input.password);if(result.actor?.role!=='super')fail('รหัส Admin ใหญ่ไม่ถูกต้อง');}
     if(input.pin!==undefined){const pin=await privatePins().doc(input.jobId).get();if(!pin.exists||String(input.pin)!==String(pin.data().pin))fail('PIN ผู้แจ้งไม่ถูกต้อง');}
     return {ok:true};
   }
+  // Cloud Functions ล่ม (เช่น บัญชีจ่ายเงิน Google มีปัญหา) -> ล็อกอินผ่าน Google Apps Script สำรองแทน
+  const OUTAGE_CODES=['internal','unavailable','deadline-exceeded','unknown','not-found'];
+  const isOutage = e => !e?.code || OUTAGE_CODES.includes(String(e.code).replace(/^functions\//,''));
+  const backupReady = () => !!globalThis.driveBackup?.enabled?.();
+  const outageError = () => new Error('ระบบหลัก (Firebase Cloud Functions) ขัดข้องชั่วคราว รายการนี้ทำได้เมื่อระบบหลักกลับมา');
+  const roleName = role => role==='super'?'Admin ใหญ่':'Admin รอง';
+  async function adminLogin(password) {
+    try {return await invoke('adminLogin',{password});}
+    catch(e) {
+      if(!isOutage(e)||!backupReady())throw e;
+      console.warn('maintenanceAdminLogin unavailable, using Google backup login',e);
+      try {const result=await globalThis.driveBackup.adminLogin(password);return {...result,viaBackup:true};}
+      catch(backupError) {throw new Error('ระบบหลักขัดข้อง จึงลองล็อกอินสำรองของ Google แล้ว: '+backupError.message);}
+    }
+  }
+  async function adminSession(data) {
+    try {return await invoke('adminSession',data);}
+    catch(e) {
+      if(!isOutage(e))throw e;
+      // token ยังถูกตรวจซ้ำโดย Firestore Rules (_adminAccess) ทุกครั้งที่อ่าน/เขียน
+      const user=auth.currentUser,claims=user?(await user.getIdTokenResult()).claims:{};
+      const role=claims.adminRole;
+      if(!['super','limited'].includes(role)||user.uid!=='maintenance-'+role)throw e;
+      return {actor:{uid:user.uid,role,name:claims.loginVia==='google-backup'?'ล็อกอินสำรอง':roleName(role)},viaBackup:true};
+    }
+  }
   async function call(name,data={}) {
-    if(name.startsWith('maintenanceAdmin')||authCalls[name])return invoke(name,data);
+    if(name==='adminLogin')return adminLogin(data.password);
+    if(name==='adminSession')return adminSession(data);
+    if(name.startsWith('maintenanceAdmin')){try{return await invoke(name,data);}catch(e){throw isOutage(e)?outageError():e;}}
     if(name==='adminJobWrite')return jobWrite(data);
     if(name==='adminConfigUpdate')return configUpdate(data);
     if(name==='adminEvent')return event(data);
