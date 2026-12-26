@@ -272,7 +272,7 @@ globalThis.driveBackup = (() => {
   return { enabled, adminLogin, isDriveUrl, uploadPhoto, takeFallbackCount, fetchBase64, autoRun, renderStatus, runFromSettings, migratePending, backupExisting };
 })();
 
-/* ป้ายบอกระบบที่เว็บใช้อยู่ตอนนี้ (มุมขวาบน)
+/* ป้ายบอกระบบที่เว็บใช้อยู่ตอนนี้ (มุมขวาบน เห็นเฉพาะแอดมิน)
  *  - ระบบหลัก = Firebase ทั้งหมด
  *  - ระบบสำรอง = ล็อกอิน Admin และ/หรือการเก็บรูป กำลังใช้ Google (Apps Script / Google Drive) แทน
  */
@@ -287,7 +287,8 @@ globalThis.systemMode = (() => {
     const el = document.getElementById('systemModeBadge');
     if (!el) return;
     const backup = onBackup().length > 0;
-    el.className = 'h-7 px-2 rounded-full border text-xs flex items-center gap-1.5 ' +
+    // เห็นเฉพาะแอดมิน
+    el.className = (globalThis.appData?.isAdmin ? '' : 'hidden ') + 'h-7 px-2 rounded-full border text-xs flex items-center gap-1.5 ' +
       (backup ? 'border-amber-300/60 text-amber-100 bg-amber-500/20' : 'border-emerald-300/40 text-emerald-100 bg-emerald-500/10');
     el.innerHTML = `<span class="h-2 w-2 rounded-full ${backup ? 'bg-amber-400' : 'bg-emerald-400'}"></span>${backup ? '<span class="sm:hidden">ระบบสำรอง</span><span class="hidden sm:inline">ระบบสำรอง (Google)</span>' : '<span>ระบบหลัก</span>'}`;
     el.title = backup ? 'กำลังใช้ระบบสำรองของ Google: ' + onBackup().map(k => LABEL[k]).join(', ') : 'ใช้ระบบหลัก (Firebase) ตามปกติ';
@@ -306,5 +307,5 @@ globalThis.systemMode = (() => {
     Swal.fire({ title: 'ระบบที่ใช้อยู่ตอนนี้', html: `<table class="mx-auto text-sm">${row('login')}${row('photos')}</table><p class="mt-3 text-sm text-slate-600">${note}</p>`, confirmButtonText: 'ปิด' });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render); else render();
-  return { set, explain, get: () => ({ ...state }) };
+  return { set, explain, render, get: () => ({ ...state }) };
 })();

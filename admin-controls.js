@@ -27,6 +27,7 @@ function setAdminSession(actor) {
   appData.adminRole = actor?.role || null;
   appData.adminName = actor?.name || "";
   applyAdminPermissions();
+  globalThis.systemMode?.render();
 }
 
 async function initializeSession() {
